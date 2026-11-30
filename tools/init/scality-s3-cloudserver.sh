@@ -19,15 +19,9 @@ s3_region=us-east-1
 key_id="s3user-key"
 key_secret="$(tr -dc 'a-z0-9' < /dev/urandom | head -c 8)"
 
-export LC_ALL=C
-export DEBIAN_FRONTEND=noninteractive
 apt purge -y apache2
 # with aardvark-dns, we get dns name resolution for container name. This is a nice podman advantage feature.
 apt install -y s3cmd podman podman-compose aardvark-dns
-
-if [ -n "$HCLOUD_DNS_ZONE" ]; then
-  domainname "$HCLOUD_DNS_ZONE"
-fi
 
 cat > ~/.s3cfg <<EOF
 [default]
@@ -56,7 +50,7 @@ multipart_chunk_size_mb = 50
 socket_timeout = 300
 EOF
 
-cd init/scality-s3-cloudserver
+cd $INIT_DIR
 cat > .env<<EOF
 SCALITY_ACCESS_KEY_ID=$key_id
 SCALITY_SECRET_ACCESS_KEY=$key_secret

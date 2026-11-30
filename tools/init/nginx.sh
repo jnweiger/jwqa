@@ -8,29 +8,9 @@
 export PROXY_PORT=9200		# default, can be overridden by passing PROXY_PORT=9200 after nginx
 
 source env.sh
-export LC_ALL=C
-export DEBIAN_FRONTEND=noninteractive
-
-for kv in $ARGS; do	# TODO: should be done by hetzner_deploy.sh
-   # all args with an = in the middle contribute to our env.
-   if [ "${kv%%=*}" != "$kv" ]; then
-	echo "export $kv" >> env.sh
-	export $kv
-   fi
-done
 
 apt purge -y apache2
 apt install -y nginx openssl ca-certificates certbot python3-certbot-nginx
-
-if [ -n "$HCLOUD_DNS_ZONE" ]; then
-  # FIXME:  this should go into hetzner_deploy.sh
-  # add a search domain to resolv.conf, so that short hostnames work.
-  # resolvconf -u also makes 'hostname --fqdn' work. WOW. (domainname does not.)
-  domainname "$HCLOUD_DNS_ZONE"
-  ## /etc/resolvconf/* does not exist today..???
-  # echo search "$HCLOUD_DNS_ZONE" >> /etc/resolvconf/resolv.conf.d/base
-  # resolvectl .... ???
-fi
 
 # FQDNS may be newline separated. use echo to get them all in one line.
 cat <<EOF > /etc/nginx/sites-available/ssl-proxy

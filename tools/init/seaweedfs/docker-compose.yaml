@@ -1,0 +1,30 @@
+services:
+  seaweedfs:
+    image: ghcr.io/chrislusf/seaweedfs:${SEAWEEDFS_VERSION:-4.47}
+    restart: unless-stopped
+    environment:
+      WEED_SERVER_S3: "true"          # enables the S3 gateway (flag -s3)
+      WEED_SERVER_S3_PORT: "8333"     # flag -s3.port
+      WEED_SERVER_DIR: /data          # flag -dir
+    volumes:
+      - ./localData:/data:Z
+      - ./s3.json:/etc/seaweedfs/s3.json:ro,Z
+    expose:
+      - "8333"
+      - "9333"
+      - "8888"
+
+  nginx:
+    image: docker.io/library/nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "443:443"
+    environment:
+      S3_HOSTNAME: ${S3_HOSTNAME}
+    volumes:
+      - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro,Z
+      - ./htpasswd:/etc/nginx/htpasswd:ro,Z
+      - ${TLS_CERT}:/etc/nginx/certs/s3.crt:ro,Z
+      - ${TLS_KEY}:/etc/nginx/certs/s3.key:ro,Z
+    depends_on:
+      - seaweedfs
