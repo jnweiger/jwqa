@@ -1,6 +1,9 @@
 #! /bin/bash
+#
+# This is a bare nginx without docker or docker compose. certbot renew should thus work.
+# 
 
-## HCLOUD_TYPE:  cpx11		# cpx11 2GB, cpx21 4GB, cpx41 8G
+# HCLOUD_TYPE:  cpx11		# cpx11 2GB, cpx21 4GB, cpx41 8G
 # HCLOUD_IMAGE: debian-13
 export PROXY_PORT=9200		# default, can be overridden by passing PROXY_PORT=9200 after nginx
 
@@ -8,7 +11,7 @@ source env.sh
 export LC_ALL=C
 export DEBIAN_FRONTEND=noninteractive
 
-for kv in $ARGS; do
+for kv in $ARGS; do	# TODO: should be done by hetzner_deploy.sh
    # all args with an = in the middle contribute to our env.
    if [ "${kv%%=*}" != "$kv" ]; then
 	echo "export $kv" >> env.sh
