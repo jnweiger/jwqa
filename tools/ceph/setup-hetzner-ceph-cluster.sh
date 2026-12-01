@@ -500,15 +500,17 @@ for mds in $mdshosts; do
     ssh_admin "ceph orch host label add $mds CEPHFS_mds"
 done
 
+ssh_admin ceph orch host ls
+ssh_admin ceph osd df tree
+ssh_admin ceph osd pool ls detail
+
 ssh_admin 'ceph fs volume create CEPHFS label:CEPHFS_mds'
 
 wait_for_progress	# setting up the mds takes a while.
 
-ssh_admin ceph orch host ls
-ssh_admin ceph osd df tree
-ssh_admin ceph osd pool ls detail
+ssh_admin ceph orch ps
 ssh_admin ceph fs status
 
-# ceph auth get-or-create client.cephfs mon 'allow r' mds 'allow rw' osd 'allow rw pool=cephfs.CEPHFS.data' mgr 'allow r' -o /etc/ceph/ceph.client.cephfs.keyring
-# mount -t ceph :/ /mnt/cephfs -o name=cephfs,fs=CEPHFS
-# echo huhu >  /mnt/cephfs/testfile.txt
+ssh_admin "ceph auth get-or-create client.cephfs mon 'allow r' mds 'allow rw' osd 'allow rw pool=cephfs.CEPHFS.data' mgr 'allow r' -o /etc/ceph/ceph.client.cephfs.keyring"
+ssh_admin "mount -t ceph :/ /mnt/cephfs -o name=cephfs,fs=CEPHFS"
+scp $(readlink -f $0) root@$adminhost.$domain:/mnt/cephfs/

@@ -301,6 +301,14 @@ export $var=\"${!var}\""
   fi
 done
 
+for kv in "$*"; do
+   # all args with an = in the middle contribute to our env.
+   if [ "${kv%%=*}" != "$kv" ]; then
+     env_sh="$env_sh
+export \"$kv\""
+   fi
+done
+
 # echo "$env_sh"
 # echo "Press Enter to continue"
 # read a
@@ -335,6 +343,16 @@ END
   esac
 fi
 
+# add a search domain to resolv.conf, so that short hostnames work.
+# resolvconf -u also makes 'hostname --fqdn' work. WOW. (domainname does not.)
+ssh root@$IPADDR "domainname '$HCLOUD_DNS_ZONE'"
+
+## /etc/resolvconf/resolv.conf.d/* -- is this debian-13 only? Not needed:
+#ssh root@$IPADDR "test -f /etc/resolvconf/resolv.conf.d/base && echo search \"$HCLOUD_DNS_ZONE\" >> /etc/resolvconf/resolv.conf.d/base"
+#ssh root@$IPADDR "resolvconf -u"	# process the updated /base snippet into /etc/resolv.conf
+## for hostname --fqdn' to work, /etc/hosts must have first FQDN, then short name in one line.
+# 127.0.1.1 ${DNS_NAME} ${DNS_NAME%.$HCLOUD_DNS_ZONE}
+
 
 # fix some some debian UX issues: enable mouse in vim, increase contrast
 ssh root@$IPADDR "cat >> .vimrc" <<END
@@ -351,8 +369,13 @@ END
 
 ## Comfort Zone things:
 # Dark blue for directories (01;34) does not work well on black background.
-ssh root@$IPADDR "echo 'export LS_COLORS=\"\$LS_COLORS:di=01;36\"' >> .bashrc"
-ssh root@$IPADDR "echo 'alias ll=\"ls -la\"' >> .bashrc"
+
+ssh root@$IPADDR "cat >> .bashrc" <<END
+export LS_COLORS="\$LS_COLORS:di=01;36"
+alias ll="ls -la"
+export LC_ALL=C
+export DEBIAN_FRONTEND=noninteractive
+END
 
 # keep public port 111 closed.
 ssh -t root@$IPADDR bash -x -c "'systemctl disable --now rpcbind.service 2>/dev/null'"	# just to be safe.
@@ -401,14 +424,16 @@ if [ "$AUTOSTART_CERTBOT" == true ]; then
 fi
 
 # transfer and run the intialization script on the target host.
+init_dir="$(echo $script | sed -e 's/\.sh//')"
+if [ -d "$init_dir" ]; then
+  ssh root@$IPADDR "mkdir init"
+  scp -r $init_dir root@$IPADDR:init
+  env_sh="$env_sh
+INIT_DIR=/root/init/$(basename $init_dir)"
+fi
 echo "$env_sh" | ssh root@$IPADDR "cat > env.sh"
 ssh root@$IPADDR "echo 'source ~/env.sh' >> .bashrc"
 scp $script root@$IPADDR:INIT.bashrc
-asset_dir="$(echo $script | sed -e 's/\.sh//')"
-if [ -d "$asset_dir" ]; then
-  ssh root@$IPADDR "mkdir init"
-  scp -r $asset_dir root@$IPADDR:init
-fi
 
 ssh root@$IPADDR "cat >> .bash_history" <<END
 cat INIT.bashrc

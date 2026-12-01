@@ -1,0 +1,32 @@
+services:
+  cloudserver:
+    image: ghcr.io/scality/cloudserver:9.2.8
+    restart: unless-stopped
+    environment:
+      SCALITY_ACCESS_KEY_ID: ${SCALITY_ACCESS_KEY_ID}
+      SCALITY_SECRET_ACCESS_KEY: ${SCALITY_SECRET_ACCESS_KEY}
+      REMOTE_MANAGEMENT_DISABLE: "1"
+      ENDPOINT: ${DNS_NAME}
+    volumes:
+      - ./localData:/usr/src/app/localData
+      - ./localMetadata:/usr/src/app/localMetadata
+    # Not exposed to the host; only reachable via nginx
+    expose:
+      - "8000"
+
+  nginx:
+    image: docker.io/library/nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "443:443"
+    environment:
+      S3_HOSTNAME: ${DNS_NAME}
+ 
+    volumes:
+      - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
+      - ${TLS_CERT}:/etc/nginx/certs/s3.crt:ro
+      - ${TLS_KEY}:/etc/nginx/certs/s3.key:ro
+    depends_on:
+      cloudserver:
+        condition: service_started
+

@@ -38,8 +38,6 @@
 export PROXY_PORT=9200		# default, can be overridden by passing PROXY_PORT=9200 at the command line
 
 source env.sh
-export LC_ALL=C
-export DEBIAN_FRONTEND=noninteractive
 
 if [ ! -f init/opencloud/nginx.sh ]; then
   echo "nginx setup missing!"
@@ -285,7 +283,7 @@ curl -s -L http://collabora.$DNS_NAME/hosting/discovery | head -n5
 docker inspect opencloud-compose-opencloud-1 | grep -E '(config_files|Image.:|image.version|image.url|image.created)'
 
 #
-echo "early exit"
+# echo "early exit"
 # exit 0
 # =================================
 #
