@@ -1,19 +1,31 @@
 #!/bin/bash
 # proxmox_tool.sh – list / start / stop VMs via Proxmox REST API
+#
 # Usage:
 #   proxmox_tool.sh list                 [name-filter]
 #   proxmox_tool.sh start    <vmid|name> [node]
 #   proxmox_tool.sh shutdown <vmid|name> [node]     # graceful ACPI shutdown
 #   proxmox_tool.sh poweroff <vmid|name> [node]     # stop (immediate poweroff)
+#   proxmox_tool.sh api [GET] [/version] | jq       # print the PVE version, or something else...
+#   proxmox_tool.sh templates [name-prefix]         # list vms with template=1
+#   proxmox_tool.sh create ...                      # print instructions for creation ...
 #
 # Requires:
 #	apt install curl jq
 #
+# References:
+# - https://pve.proxmox.com/pve-docs/api-viewer/index.html#/version
+#
+# (C) 2026 j.weigert@heinlein-support.de
+# 2026-12-01, - excercise the api, but cannot really create a vm.
+
 set -euo pipefail
 
 : "${PROXMOX_URL:?set PROXMOX_URL}"
 : "${PROXMOX_TOKENID:?set PROXMOX_TOKENID (user@realm!tokenid)}"
 : "${PROXMOX_SECRET:?set PROXMOX_SECRET}"
+
+PROXMOX_NEXTID_BASE=${PROXMOX_NEXTID_BASE:-7500}
 
 API="${PROXMOX_URL}/api2/json"
 AUTH="Authorization: PVEAPIToken=${PROXMOX_TOKENID}=${PROXMOX_SECRET}"
@@ -21,7 +33,7 @@ AUTH="Authorization: PVEAPIToken=${PROXMOX_TOKENID}=${PROXMOX_SECRET}"
 api() {
     local method=$1 path=$2; shift 2
     echo "+ $method $path $@" >&2
-    curl -skf -X "$method" -H "$AUTH" "$API$path" "$@"
+    curl -skf -X "$method" -H "$AUTH" "$API$path" "$@" 		# curl may return nonzero and a pipe may fail. beware
 }
 
 # ---- task polling --------------------------------------------
@@ -96,11 +108,59 @@ do_power() {
     echo "done."
 }
 
+# ---- create actions -------------------------------------------------------
+do_nextid() {
+    local base=$1
+    # loop with manual increment, to avoid silly semantics in older pve, where it just tests the very base, instead of finding the next free id.
+    while true; do
+	# here, api calls should not trigger a pipefail
+        nextid="$((api GET "/cluster/nextid?vmid=$base" || true) | jq -r .data)"
+	test -n "$nextid" && break
+	base=$((base + 1))
+    done
+    echo "$nextid"
+}
+
+do_templates() {
+    local filter=$1
+    echo "NODE	ID	NAME		MAXMEM		MAXDISK"
+    api GET /cluster/resources?type=vm |jq --arg filter "$filter" -r '.data[] | select(.template == 1 and (.name | startswith($filter))) | "\(.node) \(.id) \(.name)\t\(.maxmem)\t\(.maxdisk)"'
+}
+
+do_create() {
+  cat <<EOF
+Find a free VMID with e.g.
+	$0 nextid 7500
+
+Choose a template from e.g.
+	$0 templates debian
+
+Chosse a storage from e.g.
+	$0 api GET /storage | jq '.data[]'
+
+Chosse a vm pool from e.g.
+	$0 api GET /pools | jq '.data[]'
+
+Choose a node via e.g.
+	$0 api GET /nodes | jq -r '.data[] | .id'
+
+Create a new vm from cloning a template and assigning a new name:
+	$0 api POST /nodes/NODE_ID/qemu/TEMPLATE_ID/clone" "newid=NEWVM_ID&name=MY_VM_NAME&full=1&storage=STORAGE_ID&pool=POOL_ID"
+or
+	proxmox_create_vm.py -u ... -t ... ... -S -s NODE_ID TEMPLATE_ID MY_VM_NAME VLAN_ID IP_MASK GATEWAY
+
+EOF
+}
+
 # ---- main -------------------------------------------------------
 case "${1:-help}" in
     list)     shift; do_list "${1:-}" ;;
     start)    shift; do_power start "$@" ;;
     poweroff) shift; do_power stop "$@" ;;
     shutdown) shift; do_power shutdown "$@" ;;
-    *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' ;;
+    nextid)   shift; do_nextid ${1:-$PROXMOX_NEXTID_BASE} ;;
+    templates) shift; do_templates "${1:-}" ;;
+    api)      shift; api ${1:-GET} ${2:-/version} ;;
+    create)   shift; do_create "$@" ;;
+    *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac
