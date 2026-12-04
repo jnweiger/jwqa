@@ -145,9 +145,10 @@ Choose a node via e.g.
 	$0 api GET /nodes | jq -r '.data[] | .id'
 
 Create a new vm from cloning a template and assigning a new name:
-	$0 api POST /nodes/NODE_ID/qemu/TEMPLATE_ID/clone" "newid=NEWVM_ID&name=MY_VM_NAME&full=1&storage=STORAGE_ID&pool=POOL_ID"
+	$0 api POST "/nodes/\$NODE_ID/qemu/\$TEMPLATE_ID/clone" -d "newid=\$NEWVM_ID&name=MY_VM_NAME&full=1&storage=\$STORAGE_ID&pool=\$POOL_ID"
 or
-	proxmox_create_vm.py -u ... -t ... ... -S -s NODE_ID TEMPLATE_ID MY_VM_NAME VLAN_ID IP_MASK GATEWAY
+	u_t="\$(echo \$PROXMOX_TOKENID | sed -e 's/!/ -t /') \$PROXMOX_SECRET"
+	proxmox_create_vm.py -u \$u_t -S -s \$NODE_ID \$TEMPLATE_ID \$MY_VM_NAME VLAN_ID IP_MASK GATEWAY
 
 EOF
 }
@@ -160,7 +161,7 @@ case "${1:-help}" in
     shutdown) shift; do_power shutdown "$@" ;;
     nextid)   shift; do_nextid ${1:-$PROXMOX_NEXTID_BASE} ;;
     templates) shift; do_templates "${1:-}" ;;
-    api)      shift; api ${1:-GET} ${2:-/version} ;;
+    api)      shift; method="${1:-GET}"; path="${2:-/version}"; shift; shift; api $method $path "$@" ;;
     create)   shift; do_create "$@" ;;
     *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

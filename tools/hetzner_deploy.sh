@@ -313,35 +313,57 @@ done
 # echo "Press Enter to continue"
 # read a
 
-extra_pkg="screen git vim less curl wget xtail ca-certificates"
+extra_pkg_deb="screen git vim less curl wget ca-certificates multitail"
+extra_pkg_fed="screen git vim less curl wget ca-certificates multitail"
+extra_pkg_sus="screen git vim less curl wget ca-certificates iptables"
 # for older ubuntu: apt-transport-https
 if [ "$AUTOSTART_CERTBOT" == true ]; then
-    extra_pkg="$extra_pkg certbot python3-certbot-apache apache2"
+    extra_pkg_deb="$extra_pkg_deb certbot python3-certbot-apache tar apache2"
+    extra_pkg_fed="$extra_pkg_fed certbot python3-certbot-apache tar httpd"
+    extra_pkg_sus="$extra_pkg_sus python313-certbot python313-certbot-apache apache2"
 fi
 
-noclutter() { grep -E -v "^(Preparing to|Get:|Selecting previously unselected|Setting up|Creating config|Created symlink|Processing triggers|)"; }
+noclutter_deb() { grep -E -v "^(Preparing to|Get:|Selzypper install python313-certbotecting previously unselected|Setting up|Creating config|Created symlink|Processing triggers)"; }
+noclutter_fed() { grep -E -v "^\s*(Installing|Verifying||\([1-9][0-9/]*\))\s*:"; }
+noclutter_suse() { grep -E -v "^(Preloading: |Retrieving: )"; }
 
-if [ -n "$extra_pkg" ]; then
-  case "$HCLOUD_IMAGE" in
-    ubuntu*|debian*)
-      ssh root@$IPADDR sh -x -s <<END | noclutter
+
+case "$HCLOUD_IMAGE" in
+  ubuntu*|debian*)
+    if [ -n "$extra_pkg_deb" ]; then
+      ssh root@$IPADDR sh -s <<END | noclutter_deb
         export LC_ALL=C
         export DEBIAN_FRONTEND=noninteractive
         apt-get update
         apt-get upgrade -y
-        apt-get install -y $extra_pkg
+        apt-get install -y $extra_pkg_deb
 END
-        ;;
-    fedora*|centos*)
-      ssh root@$IPADDR sh -x -s <<END
+    fi
+    ;;
+  fedora*|centos*|alma*)
+    if [ -n "$extra_pkg_fed" ]; then
+      ssh root@$IPADDR sh -s <<END | noclutter_fed
         export LC_ALL=C
-        yum install -y $extra_pkg
+	echo "skip_if_unavailable=True" >> /etc/dnf/dnf.conf || true
+	yum install -y epel-release
+        yum install -y $extra_pkg_fed
 END
-        ;;
-    *) echo 1>&2 "$0 WARNING: platform installer not implemented for $HCLOUD_IMAGE. Skipping package installation of $extra_pkg"
-        ;;
-  esac
-fi
+    fi
+    ;;
+  opensuse*)
+    # must enable scp manually, what a gfreck.
+    ssh root@$IPADDR bash -c '"set -x; echo Subsystem sftp internal-sftp >> /etc/ssh/sshd_config; systemctl reload sshd"'
+    if [ -n "$extra_pkg_sus" ]; then
+      ssh root@$IPADDR sh -s <<END | noclutter_suse
+        export LC_ALL=C
+	zypper in -y $extra_pkg_sus
+END
+    fi
+    ;;
+  *) echo 1>&2 "$0 WARNING: platform installer not implemented for $HCLOUD_IMAGE. Skipping package installation of $extra_pkg"
+    sleep 5
+    ;;
+esac
 
 # add a search domain to resolv.conf, so that short hostnames work.
 # resolvconf -u also makes 'hostname --fqdn' work. WOW. (domainname does not.)
@@ -377,14 +399,37 @@ export LC_ALL=C
 export DEBIAN_FRONTEND=noninteractive
 END
 
+# Apache complains, if a) ServerName is NOT set globally, and b) (fedora) if there is no virtualhost on port 80
+# (But ServerAlias must never be set globally.)
+servername_conf="ServerName  $DNS_NAME
+<VirtualHost _default_:80>
+  ServerName  $DNS_NAME
+  ServerAlias $(echo $FQDNS)
+</VirtualHost>
+"
+
 # keep public port 111 closed.
-ssh -t root@$IPADDR bash -x -c "'systemctl disable --now rpcbind.service 2>/dev/null'"	# just to be safe.
-ssh -t root@$IPADDR bash -x -c "'for proto in udp tcp; do iptables -A INPUT -p \$proto --dport 111 -j DROP; done'"
+ssh -t root@$IPADDR bash -c "'set +x; systemctl disable --now rpcbind.service 2>/dev/null'"	# just to be safe.
+ssh -t root@$IPADDR bash -c "'set +x; for proto in udp tcp; do iptables -A INPUT -p \$proto --dport 111 -j DROP; done'"
 
 if [ "$AUTOSTART_CERTBOT" == true ]; then
     # infuse a global servername to make apache happy. do not enable apache ssl, so that certbot can install a cert
-    (echo "ServerName $DNS_NAME"; echo "ServerAlias $(echo $FQDNS)" ) | ssh root@$IPADDR tee /etc/apache2/conf-available/servername.conf
-    ssh -t root@$IPADDR bash -x -c "'a2enmod ssl setenvif servername; a2dissite default-ssl; systemctl restart apache2'"
+    case "$HCLOUD_IMAGE" in
+      ubuntu*|debian*)
+        echo "$servername_conf" | ssh root@$IPADDR tee /etc/apache2/conf-available/servername.conf
+        ssh -t root@$IPADDR bash -c "'set -x; a2enmod ssl setenvif; a2enconf servername; a2dissite default-ssl; systemctl restart apache2'"
+	;;
+      fedora*|centos*|alma*)
+	echo "$servername_conf" | ssh root@$IPADDR tee /etc/httpd/conf.d/servername.conf
+        ssh -t root@$IPADDR bash -c "'set -x; apachectl configtest; apachectl restart'"
+	;;
+      opensuse*)
+	echo "<h1>$FQDNS</h1>" | ssh root@$IPADDR tee -a /srv/www/htdocs/index.html
+        ssh -t root@$IPADDR bash -c "'set -x; firewall-cmd --add-service=http --add-service=https --permanent; firewall-cmd --reload'"
+	echo "$servername_conf" | ssh root@$IPADDR tee /etc/apache2/conf.d/servername.conf
+        ssh -t root@$IPADDR bash -c "'set -x; a2enflag SSL; a2enmod rewrite; apachectl configtest; systemctl enable apache2; systemctl restart apache2'"
+	;;
+    esac
 
     # just get something up and running. good for debugging apache chaos.
     # FIXME: the code here, does not really work reliably.
@@ -427,13 +472,13 @@ fi
 init_dir="$(echo $script | sed -e 's/\.sh//')"
 if [ -d "$init_dir" ]; then
   ssh root@$IPADDR "mkdir init"
-  scp -r $init_dir root@$IPADDR:init
+  scp -r $init_dir root@$IPADDR:init || exit 1
   env_sh="$env_sh
 INIT_DIR=/root/init/$(basename $init_dir)"
 fi
 echo "$env_sh" | ssh root@$IPADDR "cat > env.sh"
 ssh root@$IPADDR "echo 'source ~/env.sh' >> .bashrc"
-scp $script root@$IPADDR:INIT.bashrc
+scp $script root@$IPADDR:INIT.bashrc || exit 1
 
 ssh root@$IPADDR "cat >> .bash_history" <<END
 cat INIT.bashrc

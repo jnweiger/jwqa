@@ -1,0 +1,30 @@
+services:
+  garage:
+    image: docker.io/dxflrs/garage:${GARAGE_VERSION:-v1.0.1}
+    # container_name: garage	# don't. That crashes podman compose
+    # hostname: garage
+    restart: unless-stopped
+    ports:
+#      - "3900:3900"   # S3 API
+      - "3901:3901"   # RPC (cluster traffic — don't expose publicly)
+#      - "3902:3902"   # S3 web endpoint (static site hosting)
+#      - "3903:3903"   # admin API
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - ./data:/var/lib/garage/data
+      - ./meta:/var/lib/garage/meta
+
+  nginx:
+    image: docker.io/library/nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "443:443"
+    environment:
+      S3_HOSTNAME: ${S3_HOSTNAME}
+    volumes:
+      - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro,Z
+      - ./htpasswd:/etc/nginx/htpasswd:ro,Z
+      - ${TLS_CERT}:/etc/nginx/certs/s3.crt:ro,Z
+      - ${TLS_KEY}:/etc/nginx/certs/s3.key:ro,Z
+    depends_on:
+      - garage
