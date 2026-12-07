@@ -13,7 +13,9 @@ key_secret="$(tr -dc 'a-z0-9' < /dev/urandom | head -c 8)"
 
 apt purge -y apache2
 # with aardvark-dns, we get dns name resolution for container name. This is a nice podman advantage feature.
-apt install -y jq curl openssl s3cmd podman podman-compose aardvark-dns
+apt install -y jq curl openssl s3cmd podman podman-compose aardvark-dns python3-certbot-nginx
+systemctl disable nginx
+systemctl stop nginx	# in case the certbot-nginx dependency started nginx...
 
 cat > ~/.s3cfg <<EOF
 [default]

@@ -1,0 +1,26 @@
+services:
+  rustfs:
+    image: docker.io/rustfs/rustfs:${RUSTFS_VERSION:-v1.0.1}
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+    volumes:
+      - ./data:/data:Z
+
+  nginx:
+    image: docker.io/library/nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      RUSTFS_HOSTNAME: ${RUSTFS_HOSTNAME}
+    volumes:
+      - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro,Z
+      - ./htpasswd:/etc/nginx/htpasswd:ro,Z
+      - ${TLS_CERT}:/etc/nginx/certs/s3.crt:ro,Z
+      - ${TLS_KEY}:/etc/nginx/certs/s3.key:ro,Z
+    depends_on:
+      - rustfs
+

@@ -9,7 +9,9 @@ source env.sh	# DNS_NAME, INIT_DIR
 
 apt purge -y apache2
 # with aardvark-dns, we get dns name resolution for container name. This is a nice podman advantage feature.
-apt install -y jq curl openssl s3cmd podman podman-compose aardvark-dns
+apt install -y jq curl openssl s3cmd podman podman-compose aardvark-dns python3-certbot-nginx
+systemctl disable nginx
+systemctl stop nginx	# in case the certbot-nginx dependency started nginx...
 cd $INIT_DIR
 cat > .env<<EOF
 GARAGE_VERSION=v1.0.1
