@@ -14,8 +14,8 @@ apt install -y jq curl openssl s3cmd podman podman-compose aardvark-dns python3-
 systemctl disable nginx
 systemctl stop nginx	# in case the certbot-nginx dependency started nginx...
 
-rustfs_access_key="$(openssl rand -hex 32)"
-rustfs_secret_key="$(openssl rand -hex 32)"
+rustfs_access_key="s3-access-$(openssl rand -hex 2)"
+rustfs_secret_key="$(openssl rand -hex 16)"	# 32 hex bytes.
 
 cd $INIT_DIR
 cat > .env<<EOF
@@ -86,3 +86,5 @@ s3cmd du s3://$bucket					# seaweedfs makes s3cmd explode, when using du without
 s3cmd la
 
 
+echo "FIXME: https://console-$DNS_NAME does not really work."
+echo "try instead: ssh -N -L 2201:10.89.0.2:9001 root@$DNS_NAME; firefox localhost:2201"
