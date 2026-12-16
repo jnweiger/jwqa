@@ -47,8 +47,8 @@ EOF
 cd $INIT_DIR
 cat > .env<<EOF
 SEAWEEDFS_VERSION=4.47
-SCALITY_ACCESS_KEY_ID=$key_id
-SCALITY_SECRET_ACCESS_KEY=$key_secret
+ACCESS_KEY_ID=$key_id
+ACCESS_SECRET=$key_secret
 S3_HOSTNAME=$DNS_NAME
 S3_REGION=$s3_region
 TLS_CERT=/etc/letsencrypt/live/${DNS_NAME}/fullchain.pem
