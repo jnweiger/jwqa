@@ -10,13 +10,23 @@ source env.sh	# DNS_NAME, INIT_DIR
 
 apt purge -y apache2
 # with aardvark-dns, we get dns name resolution for container name. This is a nice podman advantage feature.
-apt install -y jq curl openssl s3cmd podman podman-compose aardvark-dns python3-certbot-nginx
+apt install -y jq curl openssl s3cmd podman podman-compose aardvark-dns python3-certbot-nginx rclone
 systemctl disable nginx
 systemctl stop nginx	# in case the certbot-nginx dependency started nginx...
 
 
-minio_root_user="s3-access-$(openssl rand -hex 2)"
-minio_root_pass="$(openssl rand -hex 16)"	# 32 hex bytes.
+access_key="s3-access-$(openssl rand -hex 2)"
+secret_key="$(openssl rand -hex 16)"	# 32 hex bytes.
+
+mkdir -p ~/.config/rclone
+cat > ~/.config/rclone/rclone.conf <<EOF
+[minio]
+type = s3
+provider = Other
+endpoint = https://$DNS_NAME
+access_key_id = $access_key
+secret_access_key = $secret_key
+EOF
 
 cd $INIT_DIR
 cat > .env<<EOF
@@ -25,8 +35,8 @@ MINIO_VERSION=RELEASE.2025-10-15T17-29-55Z
 MINIO_HOSTNAME=$DNS_NAME
 TLS_CERT=/etc/letsencrypt/live/${DNS_NAME}/fullchain.pem
 TLS_KEY=/etc/letsencrypt/live/${DNS_NAME}/privkey.pem
-MINIO_ROOT_USER=$minio_root_user
-MINIO_ROOT_PASSWORD=$minio_root_pass
+MINIO_ROOT_USER=$access_key
+MINIO_ROOT_PASSWORD=$secret_key
 EOF
 
 cpu=amd64
@@ -57,8 +67,8 @@ echo ==========
 
 cat > ~/.s3cfg <<EOF
 [default]
-access_key = $minio_root_user
-secret_key = $minio_root_pass
+access_key = $access_key
+secret_key = $secret_key
 
 # Endpoint served by nginx with TLS offloading
 host_base = $DNS_NAME
@@ -74,7 +84,7 @@ enable_path_style_url = True
 check_ssl_certificate = False
 check_ssl_hostname = False
 
-# Signature handling — CloudServer supports both; v4 is the modern default
+# Signature handling - CloudServer supports both; v4 is the modern default
 signature_v2 = False
 
 # Sensible defaults
@@ -82,7 +92,7 @@ multipart_chunk_size_mb = 50
 socket_timeout = 300
 EOF
 
-mc alias set minio https://$DNS_NAME $minio_root_user $minio_root_pass
+mc alias set minio https://$DNS_NAME $access_key $secret_key
 
 set -x
 
@@ -94,9 +104,16 @@ s3cmd put /boot/initrd* /boot/vmlinuz* s3://$bucket	# big files
 s3cmd du s3://$bucket					# seaweedfs makes s3cmd explode, when using du without a bucket.
 s3cmd la
 
+rclone lsd minio:
+rclone size minio:
+
 mc mb minio/testbucket
 mc put /etc/passwd minio/testbucket/
 mc ls minio/testbucket/
 
-echo "FIXME: https://console-$DNS_NAME does not really work."
-echo "try instead: ssh -N -L 2201:10.89.0.2:9001 root@$DNS_NAME; firefox localhost:2201"
+set +x
+cat << EOF
+Admin console: https://console-$DNS_NAME
+username:      $MINIO_ROOT_USER
+password:      $MINIO_ROOT_PASSWORD
+EOF

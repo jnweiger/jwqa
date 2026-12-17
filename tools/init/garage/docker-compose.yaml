@@ -6,7 +6,7 @@ services:
     restart: unless-stopped
     ports:
 #      - "3900:3900"   # S3 API
-      - "3901:3901"   # RPC (cluster traffic — don't expose publicly)
+      - "3901:3901"   # RPC (cluster traffic - don't expose publicly)
 #      - "3902:3902"   # S3 web endpoint (static site hosting)
 #      - "3903:3903"   # admin API
     volumes:

@@ -10,21 +10,31 @@ source env.sh	# DNS_NAME, INIT_DIR
 
 apt purge -y apache2
 # with aardvark-dns, we get dns name resolution for container name. This is a nice podman advantage feature.
-apt install -y jq curl openssl s3cmd podman podman-compose aardvark-dns python3-certbot-nginx
+apt install -y jq curl openssl s3cmd podman podman-compose aardvark-dns python3-certbot-nginx rclone
 systemctl disable nginx
 systemctl stop nginx	# in case the certbot-nginx dependency started nginx...
 
-rustfs_access_key="s3-access-$(openssl rand -hex 2)"
-rustfs_secret_key="$(openssl rand -hex 16)"	# 32 hex bytes.
+access_key="s3-access-$(openssl rand -hex 2)"
+secret_key="$(openssl rand -hex 16)"	# 32 hex bytes.
 
+
+mkdir -p ~/.config/rclone
+cat > ~/.config/rclone/rclone.conf <<EOF
+[rustfs]
+type = s3
+provider = Other
+endpoint = https://$DNS_NAME
+access_key_id = $access_key
+secret_access_key = $secret_key
+EOF
 cd $INIT_DIR
 cat > .env<<EOF
 RUSTFS_VERSION=latest
 RUSTFS_HOSTNAME=$DNS_NAME
 TLS_CERT=/etc/letsencrypt/live/${DNS_NAME}/fullchain.pem
 TLS_KEY=/etc/letsencrypt/live/${DNS_NAME}/privkey.pem
-RUSTFS_ACCESS_KEY=$rustfs_access_key
-RUSTFS_SECRET_KEY=$rustfs_secret_key
+RUSTFS_ACCESS_KEY=$access_key
+RUSTFS_SECRET_KEY=$secret_key
 EOF
 
 
@@ -50,8 +60,8 @@ echo ==========
 
 cat > ~/.s3cfg <<EOF
 [default]
-access_key = $rustfs_access_key
-secret_key = $rustfs_secret_key
+access_key = $access_key
+secret_key = $secret_key
 
 # Endpoint served by nginx with TLS offloading
 host_base = $DNS_NAME
@@ -67,7 +77,7 @@ enable_path_style_url = True
 check_ssl_certificate = False
 check_ssl_hostname = False
 
-# Signature handling — CloudServer supports both; v4 is the modern default
+# Signature handling - CloudServer supports both; v4 is the modern default
 signature_v2 = False
 
 # Sensible defaults
@@ -85,6 +95,8 @@ s3cmd put /boot/initrd* /boot/vmlinuz* s3://$bucket	# big files
 s3cmd du s3://$bucket					# seaweedfs makes s3cmd explode, when using du without a bucket.
 s3cmd la
 
+rclone lsd rustfs:
+rclone size rustfs:
 
 echo "FIXME: https://console-$DNS_NAME does not really work."
 echo "try instead: ssh -N -L 2201:10.89.0.2:9001 root@$DNS_NAME; firefox localhost:2201"

@@ -3,15 +3,17 @@
 # HCLOUD_TYPE:  cpx02		# cpx02 1GB, cpx21 4GB, cpx41 8G
 # HCLOUD_IMAGE: debian-13
 # DNS_NAME: garage-DATE
+# DNS_NAME: demo.web.garage-DATE
 # ENV_VARS: INIT_ADMIN_PASS
 #
 source env.sh	# DNS_NAME, INIT_DIR
 
 apt purge -y apache2
 # with aardvark-dns, we get dns name resolution for container name. This is a nice podman advantage feature.
-apt install -y jq curl openssl s3cmd podman podman-compose aardvark-dns python3-certbot-nginx
+apt install -y jq curl openssl s3cmd podman podman-compose aardvark-dns python3-certbot-nginx rclone
 systemctl disable nginx
 systemctl stop nginx	# in case the certbot-nginx dependency started nginx...
+
 cd $INIT_DIR
 cat > .env<<EOF
 GARAGE_VERSION=v1.0.1
@@ -91,13 +93,27 @@ echo ==========
 podman compose logs -n 2>&1 | grep -v ': Ring not yet ready'	# no -f here, so that we can continue
 
 
-s3cmd_key_id=$(garage key info s3cmd-key --show-secret | sed -n -e 's/^Key ID: //p')
-s3cmd_secret=$(garage key info s3cmd-key --show-secret | sed -n -e 's/^Secret key: //p')
+access_key=$(garage key info s3cmd-key --show-secret | sed -n -e 's/^Key ID: //p')
+secret_key=$(garage key info s3cmd-key --show-secret | sed -n -e 's/^Secret key: //p')
+
+## without a region, rclone explodes with
+# error listing: AuthorizationHeaderMalformed: Authorization header malformed, unexpected scope: 20261210/us-east-1/s3/aws4_request
+#       status code: 400, request id: , host id: 
+mkdir -p ~/.config/rclone
+cat > ~/.config/rclone/rclone.conf <<EOF
+[garage]
+type = s3
+provider = Other
+endpoint = https://$DNS_NAME
+access_key_id = $access_key
+secret_access_key = $secret_key
+region = garage
+EOF
 
 cat > ~/.s3cfg <<EOF
 [default]
-access_key = $s3cmd_key_id
-secret_key = $s3cmd_secret
+access_key = $access_key
+secret_key = $secret_key
 
 # Endpoint served by nginx with TLS offloading
 host_base = $DNS_NAME
@@ -113,7 +129,7 @@ enable_path_style_url = True
 check_ssl_certificate = False
 check_ssl_hostname = False
 
-# Signature handling — CloudServer supports both; v4 is the modern default
+# Signature handling - CloudServer supports both; v4 is the modern default
 signature_v2 = False
 
 # Sensible defaults
@@ -131,4 +147,6 @@ s3cmd put /boot/initrd* /boot/vmlinuz* s3://$bucket	# big files
 s3cmd du s3://$bucket					# seaweedfs makes s3cmd explode, when using du without a bucket.
 s3cmd la
 
+rclone lsd garage:
+rclone size garage:
 

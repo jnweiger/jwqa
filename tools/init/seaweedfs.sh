@@ -8,19 +8,29 @@
 source env.sh	# DNS_NAME, INIT_DIR
 
 s3_region=us-east-1
-key_id="s3user-key"
-key_secret="$(tr -dc 'a-z0-9' < /dev/urandom | head -c 8)"
+access_key="s3-access-$(openssl rand -hex 2)"
+secret_key="$(openssl rand -hex 16)"	# 32 hex bytes.
 
 apt purge -y apache2
 # with aardvark-dns, we get dns name resolution for container name. This is a nice podman advantage feature.
-apt install -y jq curl openssl s3cmd podman podman-compose aardvark-dns python3-certbot-nginx
+apt install -y jq curl openssl s3cmd podman podman-compose aardvark-dns python3-certbot-nginx rclone
 systemctl disable nginx
 systemctl stop nginx	# in case the certbot-nginx dependency started nginx...
 
+mkdir -p ~/.config/rclone
+cat > ~/.config/rclone/rclone.conf <<EOF
+[seaweedfs]
+type = s3
+provider = Other
+endpoint = https://$DNS_NAME
+access_key_id = $access_key
+secret_access_key = $secret_key
+EOF
+
 cat > ~/.s3cfg <<EOF
 [default]
-access_key = $key_id
-secret_key = $key_secret
+access_key = $access_key
+secret_key = $secret_key
 
 # Endpoint served by nginx with TLS offloading
 host_base = $DNS_NAME
@@ -36,7 +46,7 @@ enable_path_style_url = True
 check_ssl_certificate = False
 check_ssl_hostname = False
 
-# Signature handling — CloudServer supports both; v4 is the modern default
+# Signature handling - CloudServer supports both; v4 is the modern default
 signature_v2 = False
 
 # Sensible defaults
@@ -47,8 +57,8 @@ EOF
 cd $INIT_DIR
 cat > .env<<EOF
 SEAWEEDFS_VERSION=4.47
-SCALITY_ACCESS_KEY_ID=$key_id
-SCALITY_SECRET_ACCESS_KEY=$key_secret
+SCALITY_ACCESS_KEY_ID=$access_key
+SCALITY_SECRET_ACCESS_KEY=$secret_key
 S3_HOSTNAME=$DNS_NAME
 S3_REGION=$s3_region
 TLS_CERT=/etc/letsencrypt/live/${DNS_NAME}/fullchain.pem
@@ -62,8 +72,8 @@ cat > s3.json<<EOF
       "name": "admin",
       "credentials": [
         {
-          "accessKey": "$key_id",
-          "secretKey": "$key_secret"
+          "accessKey": "$access_key",
+          "secretKey": "$secret_key"
         }
       ],
       "actions": ["Admin", "Read", "Write", "List", "Tagging"]
@@ -88,9 +98,12 @@ s3cmd --dump-config | grep -E '(host_|access_key|secret)'
 s3cmd ls	# just test if we can connect.
 s3cmd mb s3://$bucket
 s3cmd put nginx.conf docker-compose.yaml s3://$bucket	# small files
-s3cmd put /boot/initrd* /boot/vmlinux* s3://$bucket	# big files
+s3cmd put /boot/initrd* /boot/vmlinuz* s3://$bucket	# big files
 s3cmd du s3://$bucket					# seaweedfs makes s3cmd explode, when using du without a bucket.
 s3cmd la
+
+rclone lsd seaweedfs:demo
+rclone size seaweedfs:demo
 
 curl -s -k https://admin:$INIT_ADMIN_PASS@$DNS_NAME/admin/cluster/status | jq
 

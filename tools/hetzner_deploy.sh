@@ -35,7 +35,9 @@ Usage:
 
     Options:
 	-n DNS_NAME
-	--name DNS_NAME				# specify the hostname as an FQDN or relative to HCLOUD_DNS_ZONE. That overrides env var DNS_NAME
+	--name DNS_NAME				# specify hostname FQDN or relative to HCLOUD_DNS_ZONE. Default: env var or from script # DNS_NAME: ....
+	-t HCLOUD_TYPE
+	--type HCLOUD_TYPE			# specify a type from 'hcloud server-type list'. Default: env var or from script # HCLOUD_TYPE: ....
 	--detach | -d				# Detach after starting. Default: keep a root shell connected (via screen) after start up.
 	--verbose | -v				# be more verbose
 	--help | -h				# show this usage
@@ -69,6 +71,13 @@ while (($#)); do
 	usage_exit "ERROR: $1 requires a name argument."
       fi
       DNS_NAME="$2"
+      shift 2
+      ;;
+    -t|--type)
+      if [ -z "$2" ]; then
+	usage_exit "ERROR: $1 requires a name argument. See: hcloud server-type list"
+      fi
+      HCLOUD_TYPE="$2"
       shift 2
       ;;
     -d|--detach)
