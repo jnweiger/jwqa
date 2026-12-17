@@ -3,6 +3,7 @@
 # ENV_VARS: 	OC_NAME,INIT_ADMIN_PASS
 # ENV_VARS_OPT: OC_VERSION		# E.g. 6.2.0, default: latest
 # ENV_VARS_OPT: OC_DOCKER_TAG,OC_DOCKER_IMAGE		# default: OC_DOCKER_IMAGE=opencloudeu/opencloud-rolling
+# ENV_VARS_OPT: DECOMPOSEDS3_ENDPOINT,DECOMPOSEDS3_ACCESS_KEY,DECOMPOSEDS3_SECRET_KEY,DECOMPOSEDS3_REGION,DECOMPOSEDS3_BUCKET
 # DNS_NAME:     OC_NAME
 # DNS_NAME:     cloud.OC_NAME
 # DNS_NAME:     collabora.OC_NAME
@@ -217,7 +218,11 @@ echo >> .env "COLLABORA_DOMAIN=collabora.$DNS_NAME"
 echo >> .env "INBUCKET_DOMAIN=mail.$DNS_NAME"
 echo >> .env "DEMO_USERS=true"
 echo >> .env "INITIAL_ADMIN_PASSWORD=$admin_pass"
-echo >> .env "COMPOSE_FILE=docker-compose.yml:weboffice/collabora.yml:external-proxy/opencloud.yml:external-proxy/collabora.yml:search/tika.yml"
+compose_files="docker-compose.yml:weboffice/collabora.yml:external-proxy/opencloud.yml:external-proxy/collabora.yml:search/tika.yml"
+if [ -n "$DECOMPOSEDS3_ENDPOINT" ]; then
+  compose_files="$compose_files:storage/decomposeds3.yml"
+fi
+echo >> .env "COMPOSE_FILE=$compose_files"
 
 # where config, data, apps reside (default: inside docker volumes, that is not nice.
 echo >> .env "OC_CONFIG_DIR=/root/oc-run/config/"
@@ -233,6 +238,24 @@ echo >> .env "SMTP_PASSWORD="
 echo >> .env "SMTP_TRANSPORT_ENCRYPTION=none"
 echo >> .env "SMTP_INSECURE=true"
 echo >> .env "SMTP_AUTHENTICATION=none"
+
+if [ -n "$DECOMPOSEDS3_ENDPOINT" ]; then
+  cat <<EOF >> .env
+# STORAGE_SYSTEM_DRIVER and STORAGE_USERS_DRIVER are defined in storage/decomposeds3.yml
+# the following are used in storage/decomposeds3.yml:
+# Reference: https://docs.opencloud.eu/docs/next/admin/configuration/storage/storage-decomposeds3/#setup-opencloud
+# Configure the S3 storage endpoint. Defaults to "http://minio:9000" for testing purposes.
+
+DECOMPOSEDS3_ENDPOINT=$DECOMPOSEDS3_ENDPOINT
+# S3 region. Defaults to "default".
+DECOMPOSEDS3_REGION=us-east-1
+# S3 access key. Defaults to "opencloud"
+DECOMPOSEDS3_ACCESS_KEY=$DECOMPOSEDS3_ACCESS_KEY
+# S3 secret. Defaults to "opencloud-secret-key"
+DECOMPOSEDS3_SECRET_KEY=$DECOMPOSEDS3_SECRET_KEY
+# S3 bucket. Defaults to "opencloud"
+DECOMPOSEDS3_BUCKET=opencloud
+EOF
 
 ## we enable the following services:
 # guest-auth		https://github.com/opencloud-eu/docs/pull/1257/changes#diff-133ad3591ba0201adbc4619cad9f2f03d55ba769b501fa3ed7cbd44f732d19fd
@@ -282,6 +305,10 @@ curl -s -L http://collabora.$DNS_NAME/hosting/discovery | head -n5
 # print out image, version and birth.
 docker inspect opencloud-compose-opencloud-1 | grep -E '(config_files|Image.:|image.version|image.url|image.created)'
 
+if [ -n "$DECOMPOSEDS3_ENDPOINT" ]; then
+  echo "Please create bucket opencloud at $DECOMPOSEDS3_ENDPOINT"
+  echo "S3 credentials should be $DECOMPOSEDS3_ACCESS_KEY / $DECOMPOSEDS3_SECRET_KEY"
+fi
 #
 # echo "early exit"
 # exit 0
