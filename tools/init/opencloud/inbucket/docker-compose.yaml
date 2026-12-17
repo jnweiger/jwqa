@@ -1,0 +1,32 @@
+services:
+  inbucket:
+    image: inbucket/inbucket:latest   # pin to a specific tag once it works
+    container_name: inbucket
+    restart: unless-stopped
+    environment:
+      INBUCKET_WEB_ADDR: "0.0.0.0:9000"
+      INBUCKET_SMTP_ADDR: "0.0.0.0:2500"
+      INBUCKET_POP3_ADDR: "0.0.0.0:1100"
+      INBUCKET_SMTP_DOMAIN: "${INBUCKET_DOMAIN}"
+      INBUCKET_SMTP_DEFAULTACCEPT: "true"
+      INBUCKET_STORAGE_TYPE: "file"
+      INBUCKET_STORAGE_PARAMS: "path:/storage"
+      INBUCKET_STORAGE_RETENTIONPERIOD: "72h"
+      INBUCKET_STORAGE_MAILBOXMSGCAP: "500"
+      # anything relevant below?
+      MAIL_DOMAIN: "${INBUCKET_DOMAIN}"
+      MAILBOX_RETENTION_PERIOD: 72h              # auto-delete messages after 3 days
+      SMTP_TIMEOUT: 30s
+      LOG_LEVEL: info
+    ports:
+      # Web UI: only reachable via nginx on the same host
+      - "127.0.0.1:9000:9000"
+      # SMTP: we want to talk to it by public DNS name. needs public availability, although probably firewalled.
+      - "2500:2500"
+      # POP3: loopback only (remove if unused)
+      - "127.0.0.1:1100:1100"
+    volumes:
+      - inbucket-storage:/storage
+
+volumes:
+  inbucket-storage:
